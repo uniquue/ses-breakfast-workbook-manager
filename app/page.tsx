@@ -114,7 +114,7 @@ export default function Home() {
         if (!response.ok) throw new Error('The PDF template could not be loaded.');
         return response.arrayBuffer();
       });
-      const completed: { name: string; bytes: Uint8Array }[] = [];
+      const completedDocument = await PDFDocument.create();
       const totalPages = Math.ceil(dateRows.length / 24);
       for (let start = 0; start < dateRows.length; start += 24) {
         const batch = dateRows.slice(start, start + 24);
@@ -152,9 +152,17 @@ export default function Home() {
         form.updateFieldAppearances(font);
         const pageLabel = `Page ${part} of ${totalPages}`;
         page.drawText(pageLabel, { x: page.getWidth() - 88, y: 16, size: 8, font, color: rgb(0, 0, 0) });
-        completed.push({ name: `ses-breakfast-${safeFilename(selectedDate)}-part-${part}.pdf`, bytes: await document.save() });
+        // Convert the interactive fields to fixed page content. Managed PDF viewers
+        // can otherwise show later pages with blank form values when printing.
+        form.flatten();
+        const [completedPage] = await completedDocument.copyPages(document, [0]);
+        completedDocument.addPage(completedPage);
       }
-      setPreparedPreviews(completed.map((file) => ({ name: file.name, url: URL.createObjectURL(new Blob([file.bytes], { type: 'application/pdf' })) })));
+      const completedBytes = await completedDocument.save();
+      setPreparedPreviews([{
+        name: `ses-breakfast-${safeFilename(selectedDate)}.pdf`,
+        url: URL.createObjectURL(new Blob([completedBytes], { type: 'application/pdf' })),
+      }]);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The completed PDF could not be generated.');
     } finally { setGeneratingPdf(false); }
